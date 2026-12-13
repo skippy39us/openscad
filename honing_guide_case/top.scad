@@ -41,14 +41,14 @@ $fs = 0.25; // .01
 
 /* [General Settings] */
 // number of bases along x-axis
-gridx = 3;
+gridx = 6;
 // number of bases along y-axis
-gridy = 4;
+gridy = 9;
 // bin height. See bin height information and "gridz_define" below.
 gridz = 3; //.1
 
 // Half grid sized bins.  Implies "only corners".
-half_grid = false;
+half_grid = true; 
 
 /* [Height] */
 // How "gridz" is used to calculate height.  Some exclude 7mm/1U base, others exclude ~3.5mm (4.4mm nominal) stacking lip.
@@ -106,6 +106,8 @@ hole_options = bundle_hole_options(refined_holes, magnet_holes, screw_holes, cru
 
 // ===== IMPLEMENTATION ===== //
 
+// Make sure `divx` and `divy` are defined in your PARAMETERS section (for example: divx = 2; divy = 1;)
+
 bin1 = new_bin(
     grid_size = [gridx, gridy],
     height_mm = height(gridz, gridz_define, enable_zsnap),
@@ -127,27 +129,38 @@ echo("Height breakdown:");
 pprint(bin_get_height_breakdown(bin1));
 
 bin_render(bin1) {
-    gx = bin_get_bases(bin1).x;
-    gy = bin_get_bases(bin1).y;
+    // Use actual millimeter infill dimensions directly
+    infill = bin_get_infill_size_mm(bin1);
+    infill_w = infill.x; // 123.6 mm for gridx = 3
+    infill_l = infill.y; // 207.6 mm for gridy = 5
+    depth_mm = infill.z; // 12.8 mm infill height
 
-    // 0.75W wide compartment on the left, 0.25W narrow side on the right
-    w_wide_grid = gx * 0.75;
-    w_narrow_grid = gx * 0.25;
+    // Divider wall thicknesses in mm (adjust if you want thicker/thinner walls)
+    wall_x = 1.6;
+    wall_y = 1.6;
 
-    // Small gap in grid units along Y to leave a divider wall between the two sub-pockets
-    y_split_gap = 0.04;
-    y_sub_grid = (gy - y_split_gap) / 2;
+    // 0.75W (W/2 * 1.5) wide pocket on the left, 0.25W (W/2 * 0.5) narrow side on the right
+    w_wide = infill_w * 0.75 - wall_x / 2;
+    w_narrow = infill_w * 0.25 - wall_x / 2;
 
-    // Wide compartment (0.75W, full Y)
-    bin_translate(bin1, [0, 0])
-        compartment_cutter(cgs([w_wide_grid, gy]), center_top=false);
+    // Subdivide the 0.25W narrow side perpendicularly into two equal Y pockets
+    l_sub = (infill_l - wall_y) / 2;
 
-    // Narrow side (0.25W) split perpendicularly into two Y sub-pockets
-    bin_translate(bin1, [w_wide_grid, 0])
-        compartment_cutter(cgs([w_narrow_grid, y_sub_grid]), center_top=false);
+    // Starting bottom-left corner of the bin's interior cavity (centered around [0, 0])
+    x0 = -infill_w / 2;
+    y0 = -infill_l / 2;
 
-    bin_translate(bin1, [w_wide_grid, y_sub_grid + y_split_gap])
-        compartment_cutter(cgs([w_narrow_grid, y_sub_grid]), center_top=false);
+    // 1. Wide compartment (0.75W, full 207.6 mm length)
+    translate([x0, y0, 0])
+        compartment_cutter([w_wide, infill_l, depth_mm], center_top=false);
+
+    // 2. Narrow side (0.25W) — Bottom sub-pocket
+    translate([x0 + w_wide + wall_x, y0, 0])
+        compartment_cutter([w_narrow, l_sub, depth_mm], center_top=false);
+
+    // 3. Narrow side (0.25W) — Top sub-pocket
+    translate([x0 + w_wide + wall_x, y0 + l_sub + wall_y, 0])
+        compartment_cutter([w_narrow, l_sub, depth_mm], center_top=false);
 }
 
 // ===== EXAMPLES ===== //

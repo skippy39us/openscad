@@ -1,4 +1,4 @@
-   // ===== INFORMATION ===== //
+// ===== INFORMATION ===== //
 /*
  https://github.com/kennetek/gridfinity-rebuilt-openscad
 */
@@ -17,55 +17,40 @@ $fa = 8;
 $fs = 0.25;
 
 /* [General Settings] */
-// number of bases along x-axis
-gridx = 3;
-// number of bases along y-axis
-gridy = 5;
+gridx = 6; // 6 half-grid units = 3 full units (126 mm nominal)
+gridy = 9; // 9 half-grid units = 4.5 full units (189 mm nominal)
 
-/* [Fit to Drawer] */
-distancex = 0;
-distancey = 0;
-fitx = 0; // [-1:0.1:1]
-fity = 0; // [-1:0.1:1]
+// Half-grid cell size (21 mm instead of 42 mm)
+grid_len = l_grid / 2;
 
-/* [Styles] */
-// baseplate styles
-style_plate = 0; // [0: thin, 1:weighted, 2:skeletonized, 3: screw together, 4: screw together minimal]
-// hole styles
-style_hole = 0; // [0:none, 1:countersink, 2:counterbore]
+/* [Baseplate Style & Drawer Fit] */
+style_plate = 0; // [0:Minimal, 1:Weighted, 2:Skeletonized, 3:Screw-together, 4:Screw-together minimal]
+distancex = 0;   // mm minimum drawer width (0 = use gridx * grid_len)
+distancey = 0;   // mm minimum drawer depth (0 = use gridy * grid_len)
+fitx = 0;        // [-1:1] padding offset X
+fity = 0;        // [-1:1] padding offset Y
 
-/* [Magnet Hole] */
+/* [Baseplate Hole Options] */
+// Disable magnet/screw holes so 6 mm holes don't crowd the 21 mm half-grid cells
 enable_magnet = false;
-crush_ribs = false;
-chamfer_holes = false;
-
-hole_options = bundle_hole_options(
-    refined_hole = false,
-    magnet_hole = enable_magnet,
-    screw_hole = false,
-    crush_ribs = crush_ribs,
-    chamfer = chamfer_holes,
-    supportless = false
-);
-
-/* [Solid Lid Backing Plate] */
-lid_plate_thickness = 2.0; // mm (e.g. 1.6 - 2.4 mm)
-lid_corner_radius = 3.75; // mm
-
-// ===== IMPLEMENTATION ===== //
+enable_screw = false;
+style_hole = 0; // [0:none, 1:countersink, 2:counterbore]
+hole_options = bundle_hole_options(false, enable_magnet, enable_screw, false, false, true);
 
 /* [Rabbeted Drop-In Lid Settings] */
-lid_plate_thickness = 2.0;    // mm (solid plate under z = 0)
+lid_plate_thickness = 2.0;    // mm (solid backing plate under z = 0)
 lid_corner_radius = 3.75;     // mm (outer grid/plate corner radius)
 
-// Stepped rabbet extending downward inside the upper bin's top rim
+// Stepped rabbet extending downward inside the upper bin's top opening
 rabbet_depth = 2.5;           // mm (how far the rabbet drops below z = 0)
 rabbet_rim_thickness = 2.0;   // mm (wall thickness of the rabbeted ring/skirt)
-rabbet_inset_per_side = 1.6;  // mm (how far inside the outer edge the rabbet starts)
+rabbet_inset_per_side = 1.85; // mm (accounts for 126x189 lid vs 125.5x188.5 bin + lip)
 rabbet_clearance = 0.3;       // mm (clearance per side so it doesn't bind)
 
-lid_w = gridx * l_grid;
-lid_d = gridy * l_grid;
+lid_w = gridx * grid_len; // 126 mm
+lid_d = gridy * grid_len; // 189 mm
+
+// ===== IMPLEMENTATION ===== //
 
 module rounded_rect_2d(size_xy, r) {
     w = size_xy.x;
@@ -86,7 +71,6 @@ module rounded_rect_2d(size_xy, r) {
 }
 
 module lid_rabbet_step() {
-    // Outer edge of the rabbet sits inside the lid's outer footprint
     rab_outer_w = lid_w - 2 * (rabbet_inset_per_side + rabbet_clearance);
     rab_outer_d = lid_d - 2 * (rabbet_inset_per_side + rabbet_clearance);
     rab_inner_w = max(0, rab_outer_w - 2 * rabbet_rim_thickness);
@@ -95,7 +79,6 @@ module lid_rabbet_step() {
     rab_outer_r = max(0, lid_corner_radius - rabbet_inset_per_side - rabbet_clearance);
     rab_inner_r = max(0, rab_outer_r - rabbet_rim_thickness);
 
-    // Starts at the bottom of the backing plate (-lid_plate_thickness) and extends downward
     translate([0, 0, -lid_plate_thickness - rabbet_depth])
         linear_extrude(height = rabbet_depth)
             difference() {
@@ -107,11 +90,11 @@ module lid_rabbet_step() {
 }
 
 union() {
-    // 3x4 Gridfinity baseplate lid
+    // 6x9 half-grid (21 mm cell) Gridfinity baseplate on top
     color("tomato")
     gridfinityBaseplate(
         [gridx, gridy],
-        l_grid,
+        grid_len,
         [distancex, distancey],
         style_plate,
         hole_options,
@@ -119,7 +102,7 @@ union() {
         [fitx, fity]
     );
 
-    // Solid backing plate closing the bottom of the lid (same outer footprint as grid)
+    // Solid backing plate closing the bottom of the lid
     translate([0, 0, -lid_plate_thickness])
         linear_extrude(height = lid_plate_thickness)
             rounded_rect_2d([lid_w, lid_d], lid_corner_radius);
@@ -129,6 +112,16 @@ union() {
         lid_rabbet_step();
     }
 }
+    // Solid backing plate closing the bottom of the lid
+    translate([0, 0, -lid_plate_thickness])
+        linear_extrude(height = lid_plate_thickness)
+            rounded_rect_2d([lid_w, lid_d], lid_corner_radius);
+
+    // Rabbeted step dropping inside the upper bin's top opening
+    if (rabbet_depth > 0 && rabbet_rim_thickness > 0) {
+        lid_rabbet_step();
+    }
+
     // ===== CONSTRUCTION ===== //
 
     /**
